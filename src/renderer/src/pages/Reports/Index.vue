@@ -61,7 +61,6 @@ import type { WorkbookSheet } from './Utils/excelWorkbook';
 import type {
   Project,
   FormSubmissionPayload,
-  ReportDocument,
   AVAILABLE_DATA
 } from './Types/ReportFormTypes';
 import {
@@ -74,7 +73,7 @@ import {
 // ------------------------------------------
 // * COMPOSABLES
 // ------------------------------------------
-const { get, post, apiClient } = useApi();
+const { get, apiClient } = useApi();
 const { container, leftPanel, rightPanel } = useSimpleColumnResize();
 const {
   isExporting,
@@ -112,10 +111,10 @@ const describeReportError = (error: unknown, view: string): string => {
   const serverError = typeof responseData.error === 'string' ? responseData.error : undefined;
   const errorMessage = typeof errorRecord.message === 'string' ? errorRecord.message : undefined;
   if (status === 404) {
-    return `${view} is unavailable on this server (HTTP 404) - the backend must be updated to the latest onuman-private (it provides /api/report/final_report/document and the Excel writer).`;
+    return `${view} is unavailable on this server (HTTP 404) - the backend must provide /api/report/final_report/excel for report selections.`;
   }
   if (status !== undefined && status >= 500) {
-    return `${view} failed on the server (HTTP 500)${serverError ? `: ${serverError}` : ''} - make sure openpyxl is installed (pip install openpyxl) and the backend is up to date.`;
+    return `${view} failed on the server (HTTP 500)${serverError ? `: ${serverError}` : ''} - confirm the Excel endpoint accepts the report selection payload and its required dependencies are installed.`;
   }
   return `${view} failed: ${serverError || errorMessage || 'unknown error'}`;
 };
@@ -262,13 +261,9 @@ const handleFormSubmit = async (payload: FormSubmissionPayload): Promise<void> =
     excelBytes.value = null;
     exportStatus.value = { message: '', type: '', path: null };
 
-    const reportDocument = await post<ReportDocument>(
-      '/api/report/final_report/document',
-      payload
-    );
     const response = await apiClient.post<ArrayBuffer>(
       '/api/report/final_report/excel',
-      reportDocument,
+      payload,
       { responseType: 'arraybuffer' }
     );
     const bytes = new Uint8Array(response.data);
