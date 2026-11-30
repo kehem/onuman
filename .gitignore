@@ -4,3 +4,7 @@ out
 .DS_Store
 .eslintcache
 *.log*
+
+# python virtualenv for the report engine tests
+.venv
+__pycache__/

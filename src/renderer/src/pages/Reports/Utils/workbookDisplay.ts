@@ -241,6 +241,9 @@ export const resolveDisplay = (document: ReportDocument): WorkbookDisplay => {
       case 'mat': {
         qty = row.qty != null && row.qty !== '' ? asNum(row.qty) : null
         lastQty = qty
+        // material rows are addressable by name, so the following rate
+        // rows pick their own quantity ('Cement' @ 570 uses the cement bags)
+        materialQtys.set(materialKey(row.label), qty)
         break
       }
       case 'mats': {
