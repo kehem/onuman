@@ -34,7 +34,9 @@ win:
   icon: resources/icon.ico
   legalTrademarks: "KEHEM IT"
   
-  # FIXED: Moved certificate config to signtoolOptions with retry settings
+  # Certificate config for signtool. The PFX is self-signed; renew it before it
+  # expires (build/renew-codesign-cert.ps1 or build/renew-codesign-cert.sh),
+  # otherwise signtool fails with "After expiry filter, 0 certs were left".
   signtoolOptions:
     publisherName: "KEHEM IT"
     certificateFile: build/codesign.pfx

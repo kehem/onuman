@@ -151,6 +151,26 @@ npm run build:mac-dev  # packaged macOS build with ENABLE_DEVTOOLS=true
 npm run build:linux-dev# packaged Linux build with ENABLE_DEVTOOLS=true
 ```
 
+### Windows code signing
+
+`build/codesign.pfx` is a self-signed code-signing certificate (valid until Nov 2036).
+If `npm run build:win` fails with `After expiry filter, 0 certs were left`, the
+certificate has expired — renew it with:
+
+```powershell
+# Windows (PowerShell, no openssl needed)
+powershell -ExecutionPolicy Bypass -File build/renew-codesign-cert.ps1
+```
+
+```bash
+# Git Bash / WSL / macOS / Linux (requires openssl)
+./build/renew-codesign-cert.sh
+```
+
+The PFX password must match `win.signtoolOptions.certificatePassword` in
+`electron-builder.yml`; update both together if you change it. For public
+distribution, replace the self-signed certificate with one from a trusted CA.
+
 Environment variables:
 
 - `ENABLE_DEVTOOLS=true` – allow DevTools in a packaged build.
