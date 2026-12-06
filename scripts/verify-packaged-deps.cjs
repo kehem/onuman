@@ -54,6 +54,34 @@ function findAsar(appOutDir) {
 }
 
 /**
+ * `@electron/asar` works with platform-native paths. On Windows `listPackage`
+ * returns entries such as `\node_modules\express\package.json`, and
+ * `extractFile` resolves the directory with `dirname(p).split(path.sep)`, so it
+ * only understands backslashes there. Everything in this file works with
+ * archive-relative posix paths, so entries are normalised on the way in and
+ * converted back on the way out.
+ *
+ * @param {string} entry an entry as returned by `listPackage`
+ * @param {string} sep platform separator, `path.sep` by default
+ * @returns {string} posix path without a leading slash
+ */
+function toPosix(entry, sep = path.sep) {
+  const posix = sep === '\\' ? entry.split('\\').join('/') : entry
+  return posix.replace(/^\/+/, '')
+}
+
+/**
+ * Inverse of {@link toPosix} for `extractFile`.
+ *
+ * @param {string} file archive-relative posix path
+ * @param {string} sep platform separator, `path.sep` by default
+ * @returns {string} path in the form `extractFile` expects
+ */
+function toArchivePath(file, sep = path.sep) {
+  return sep === '\\' ? file.split('/').join('\\') : file
+}
+
+/**
  * Node-style lookup of `name` from the package rooted at `fromDir`
  * (a posix path inside the archive, '' for the app root).
  *
@@ -73,25 +101,28 @@ function resolveInArchive(files, fromDir, name) {
   return null
 }
 
-function readPackageJson(asar, archivePath, packageDir) {
+function readPackageJson(asar, archivePath, packageDir, sep = path.sep) {
   const file = packageDir === '' ? 'package.json' : `${packageDir}/package.json`
-  return JSON.parse(asar.extractFile(archivePath, file).toString('utf8'))
+  return JSON.parse(asar.extractFile(archivePath, toArchivePath(file, sep)).toString('utf8'))
 }
 
 /**
  * Walk the production dependency closure inside the archive.
  *
+ * @param {object} asar the `@electron/asar` module
+ * @param {string} archivePath path to `app.asar`
+ * @param {string} sep platform separator, `path.sep` by default
  * @returns {{ checked: number, missing: Array<{ name: string, requiredBy: string }> }}
  */
-function verifyAsarDeps(asar, archivePath) {
-  const files = new Set(asar.listPackage(archivePath).map((entry) => entry.replace(/^\/+/, '')))
+function verifyAsarDeps(asar, archivePath, sep = path.sep) {
+  const files = new Set(asar.listPackage(archivePath).map((entry) => toPosix(entry, sep)))
   if (!files.has('package.json')) {
     throw new Error(`${LABEL} package.json is missing from the root of ${archivePath}`)
   }
 
   const missing = []
   const visited = new Set()
-  const queue = [{ dir: '', pkg: readPackageJson(asar, archivePath, '') }]
+  const queue = [{ dir: '', pkg: readPackageJson(asar, archivePath, '', sep) }]
 
   while (queue.length > 0) {
     const { dir, pkg } = queue.shift()
@@ -107,7 +138,7 @@ function verifyAsarDeps(asar, archivePath) {
         continue
       }
       visited.add(resolved)
-      queue.push({ dir: resolved, pkg: readPackageJson(asar, archivePath, resolved) })
+      queue.push({ dir: resolved, pkg: readPackageJson(asar, archivePath, resolved, sep) })
     }
   }
 
@@ -170,5 +201,7 @@ async function run(context) {
 module.exports = run
 module.exports.run = run
 module.exports.findAsar = findAsar
+module.exports.toPosix = toPosix
+module.exports.toArchivePath = toArchivePath
 module.exports.resolveInArchive = resolveInArchive
 module.exports.verifyAsarDeps = verifyAsarDeps
