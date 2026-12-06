@@ -23,10 +23,16 @@ files:
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - '!scripts/*'
 
 # Unpack resources from ASAR
 asarUnpack:
   - resources/**
+
+# Fail the build if a production dependency is missing from app.asar, instead
+# of shipping an installer that crashes with "Cannot find module" on launch.
+# Set VERIFY_PACKAGED_DEPS=off to skip the check.
+afterPack: scripts/verify-packaged-deps.cjs
 
 # Windows configuration with FIXED certificate configuration
 win:
