@@ -124,7 +124,7 @@
                     <tbody>
                         <tr>
                             <td><b>CEMENT</b></td>
-                            <td>{{ rcc?.mix_ratio.cement ?? '-' }}</td>
+                            <td>{{ rcc?.mix_ratio?.cement ?? '-' }}</td>
                             <td>{{ formatNumber(unitStore.convertUnit('mm', rcc?.cement_volume ?? 0, 3)) }} {{
                                 unitStore.targetUnit }}<sup>3</sup></td>
                             <td>{{ formatNumber(rcc?.cement_bag) }} BAG</td>
@@ -132,7 +132,7 @@
                         </tr>
                         <tr>
                             <td><b>SAND</b></td>
-                            <td>{{ rcc?.mix_ratio.sand ?? '-' }}</td>
+                            <td>{{ rcc?.mix_ratio?.sand ?? '-' }}</td>
                             <td>{{ formatNumber(unitStore.convertUnit('mm', rcc?.sand_volume ?? 0, 3)) }} {{
                                 unitStore.targetUnit }}<sup>3</sup></td>
                             <td>-</td>
@@ -140,7 +140,7 @@
                         </tr>
                         <tr>
                             <td><b>STONE</b></td>
-                            <td>{{ rcc?.mix_ratio.stone ?? '-' }}</td>
+                            <td>{{ rcc?.mix_ratio?.stone ?? '-' }}</td>
                             <td>{{ formatNumber(unitStore.convertUnit('mm', rcc?.stone_volume ?? 0, 3)) }} {{
                                 unitStore.targetUnit }}<sup>3</sup></td>
                             <td>-</td>
@@ -148,7 +148,7 @@
                         </tr>
                         <tr>
                             <td><b>BRICK CHIPS</b></td>
-                            <td>{{ rcc?.mix_ratio.brick ?? '-' }}</td>
+                            <td>{{ rcc?.mix_ratio?.brick ?? '-' }}</td>
                             <td>{{ formatNumber(unitStore.convertUnit('mm', rcc?.brick_volume ?? 0, 3)) }} {{
                                 unitStore.targetUnit }}<sup>3</sup></td>
                             <td>{{ formatNumber(rcc?.brick_pcs) }} PCS</td>
