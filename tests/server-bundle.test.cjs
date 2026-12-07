@@ -4,7 +4,9 @@
 // node_modules at runtime: a packaged app that resolves express from
 // app.asar/node_modules crashes on launch when the build machine's
 // node_modules does not match package-lock.json and a transitive dependency is
-// left out of the archive.
+// left out of the archive. electron-builder's own `node-dep-tree --flatten`
+// can also hoist a transitive dependency incorrectly, which is how
+// express -> qs -> side-channel -> call-bind-apply-helpers broke the build.
 
 const test = require('node:test')
 const assert = require('node:assert/strict')
