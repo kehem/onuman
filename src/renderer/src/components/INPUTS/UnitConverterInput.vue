@@ -89,8 +89,24 @@ const handleInput = () => {
 watch(
     () => props.modelValue,
     (newValue) => {
+        // Only overwrite userInput if the new modelValue is NOT the original text
+        // (i.e. if it's a numeric mm string, or if userInput is empty)
+        // This preserves the user's typed unit text (e.g. "3 ft 6 in") after blur
         if (newValue !== userInput.value) {
-            userInput.value = newValue;
+            // Check if the new value is a standard mm string (e.g. "1066.8 mm")
+            // and if the userInput is already the original text (not mm), we don't overwrite.
+            // But if the component is initialized or reset, we should overwrite.
+            const isMmString = /^[-+]?[0-9]*\.?[0-9]+\s*mm(?:²|³)?$/i.test(newValue);
+            
+            // If the new value is an mm string AND userInput is NOT an mm string,
+            // it means the parent updated the modelValue (e.g. from API) but the user
+            // has already typed something else. In that case, we keep the user's text.
+            // However, if the component is just mounting or the user cleared it, we update.
+            if (isMmString && userInput.value && !/^[-+]?[0-9]*\.?[0-9]+\s*mm(?:²|³)?$/i.test(userInput.value)) {
+                // Keep userInput (the original unit text)
+            } else {
+                userInput.value = newValue;
+            }
         }
     },
     { immediate: true }

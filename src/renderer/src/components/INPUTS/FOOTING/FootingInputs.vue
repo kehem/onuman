@@ -225,11 +225,11 @@ const populateForm = (data: FootingItem, isPreset = false) => {
     footingShape.value = data.type as 'Circle' | 'Rectangle' | 'Trapezoid' || 'Rectangle';
     footingName.value = isPreset ? '' : data.name || '';
     footingQty.value = data.quantity?.toString() || '';
-    footingHeight.value = data.height ? `${data.height} mm` : '';
-    footingWidth.value = data.width ? `${data.width} mm` : '';
-    footingLength.value = data.length ? `${data.length} mm` : '';
-    footingRadius.value = data.diameter ? `${data.diameter} mm` : '';
-    footingBase.value = data.footing_base ? `${data.footing_base} mm` : ''
+    footingHeight.value = data.height_original || (data.height ? `${data.height} mm` : '');
+    footingWidth.value = data.width_original || (data.width ? `${data.width} mm` : '');
+    footingLength.value = data.length_original || (data.length ? `${data.length} mm` : '');
+    footingRadius.value = data.diameter_original || (data.diameter ? `${data.diameter} mm` : '');
+    footingBase.value = data.footing_base_original || (data.footing_base ? `${data.footing_base} mm` : '')
     basicOriginalValues.value.footingBaseTop = data.footing_base_original;
 
 
