@@ -89,9 +89,61 @@ const selectedColumnData = ref<ColumnItem | null>(null);
 const initialMainTab = ref<number | null>(null);
 const initialSubTab = ref<string | null>(null);
 
+/* ------------------------------------------
+ * API PAYLOAD NORMALISATION
+ * ------------------------------------------ */
+// The column endpoints can answer with a bare array, a paginated payload ({ results: [...] }),
+// a wrapped payload ({ data: [...] }), a single record, null or an empty body. Anything that
+// is not an array used to be assigned straight to getResponse, so totalVolume called .reduce
+// on it while the page rendered, the render threw, and the whole screen went blank (the header
+// lives inside this component too). Everything that reaches getResponse is coerced to a list.
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+
+const COLUMN_FIELDS = ['name', 'column_type', 'volume', 'area', 'height', 'floor', 'reinforcements', 'stirrups'];
+const looksLikeColumn = (value: Record<string, unknown>): boolean =>
+  'id' in value && COLUMN_FIELDS.some(field => field in value);
+
+const LIST_KEYS = ['results', 'data', 'columns', 'items', 'rows', 'column', 'result'];
+
+const toColumnList = (response: unknown): ColumnItem[] => {
+  if (Array.isArray(response)) {
+    return response.filter((item): item is ColumnItem => isRecord(item));
+  }
+  if (typeof response === 'string') {
+    const trimmed = response.trim();
+    if (!trimmed) return [];
+    try {
+      return toColumnList(JSON.parse(trimmed));
+    } catch {
+      return [];
+    }
+  }
+  if (!isRecord(response)) return [];
+  if (looksLikeColumn(response)) return [response as unknown as ColumnItem];
+  for (const key of LIST_KEYS) {
+    const nested = response[key];
+    if (Array.isArray(nested) || isRecord(nested)) {
+      const columns = toColumnList(nested);
+      if (columns.length) return columns;
+    }
+  }
+  return [];
+};
+
+// A long column stores every floor it spans ("1,2,3" or a list) while the floor tabs work with
+// one floor at a time, so the first floor is the one to preselect.
+const firstFloor = (floor: ColumnItem['floor']): number | null => {
+  if (floor === null || floor === undefined || floor === '') return null;
+  const candidate = Array.isArray(floor) ? floor[0] : String(floor).split(',')[0];
+  const numeric = Number(candidate);
+  return Number.isFinite(numeric) ? numeric : null;
+};
+
 // Total volume
 const totalVolume = computed(() => {
-  return getResponse.value.reduce((sum, column) => sum + (column.volume || 0), 0);
+  const columns = Array.isArray(getResponse.value) ? getResponse.value : [];
+  return columns.reduce((sum, column) => sum + (Number(column?.volume) || 0), 0);
 });
 
 // FLOOR AND COLUMN TYPE TAB COMPONENT
@@ -126,28 +178,40 @@ const fetchLatestColumnData = async () => {
   try {
 
     const response = await get(`/api/column/latest?projectId=${projectId.value}`);
-    getResponse.value = response;
+    const columns = toColumnList(response);
+    getResponse.value = columns;
 
     // Set initial tab values based on response data
-    if (response && response.length > 0) {
-      const firstItem = response[0];
-      initialMainTab.value = firstItem.floor;
-      initialSubTab.value = firstItem.column_type;
+    if (columns.length > 0) {
+      const firstItem = columns[0];
+      const floor = firstFloor(firstItem.floor);
+      const columnType = firstItem.column_type || null;
+
+      if (floor !== null) initialMainTab.value = floor;
+      if (columnType) initialSubTab.value = columnType;
 
       // Set the reactive variables for tab display (without triggering watcher)
-      selectedMainTab.value = firstItem.floor;
-      selectedSubTab.value = firstItem.column_type;
+      if (floor !== null) selectedMainTab.value = floor;
+      if (columnType) selectedSubTab.value = columnType;
+      return;
+    }
 
-      // Wait for next tick to ensure all components are updated
-      await nextTick();
-
-      // Mark initial load as complete - this will enable the watcher for future tab changes
-      isInitialLoadComplete.value = true;
+    // Nothing came back from "latest": load the tab that is already selected so records on
+    // that floor/type are not hidden until the user happens to click a different tab.
+    if (selectedMainTab.value !== null && selectedSubTab.value !== null) {
+      await fetchColumnDataByTab();
     }
   } catch (error: any) {
     const errorMessage = error.response?.message || error.message || 'Failed to fetch latest column data';
     showToast('error', errorMessage, 5000, 'right-bottom');
     console.error('Fetch latest column data error:', error);
+  } finally {
+    // Wait for next tick to ensure all components are updated
+    await nextTick();
+
+    // Mark initial load as complete - this will enable the watcher for future tab changes
+    // (also when the first request failed or returned nothing, otherwise tab clicks never load)
+    isInitialLoadComplete.value = true;
   }
 };
 
@@ -155,7 +219,7 @@ const fetchLatestColumnData = async () => {
 const fetchColumnDataByTab = async () => {
   try {
     const response = await get(`/api/column/list/${selectedMainTab.value}/${selectedSubTab.value}?projectId=${projectId.value}`);
-    getResponse.value = response;
+    getResponse.value = toColumnList(response);
   } catch (error: any) {
     const errorMessage = error.response?.message || error.message || 'Failed to fetch column data';
     showToast('error', errorMessage, 5000, 'right-bottom');
@@ -165,14 +229,15 @@ const fetchColumnDataByTab = async () => {
 
 // Handle form submission response
 const handleSubmitResponse = (response: ColumnItem) => {
-  if (response) {
-    const index = getResponse.value.findIndex(column => column.id === response.id);
+  const column = toColumnList(response)[0] ?? (isRecord(response) ? (response as unknown as ColumnItem) : null);
+  if (column) {
+    const index = getResponse.value.findIndex(item => item.id === column.id);
     if (index !== -1) {
       // Update existing column
-      getResponse.value[index] = response;
+      getResponse.value[index] = column;
     } else {
       // Add new column
-      getResponse.value.push(response);
+      getResponse.value.push(column);
     }
     selectedColumnData.value = null;
     showToast('success', index !== -1 ? 'Column updated successfully' : 'Column created successfully', 5000, 'right-bottom');
