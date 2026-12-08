@@ -19,9 +19,8 @@ import vue from '@vitejs/plugin-vue'
  * app.asar/node_modules, and the afterPack check in
  * scripts/verify-packaged-deps.cjs fails the build if it is missing there.
  *
- * call-bind-apply-helpers is a direct dependency as a fallback for anything
- * else that might require it; it is part of the express tree, so it is
- * bundled here as well.
+ * call-bind-apply-helpers is listed so anything that pulls in the express tree
+ * from the main process stays bundled as well; it costs nothing extra.
  */
 const bundledMainDeps = ['express', 'cors', 'call-bind-apply-helpers']
 
