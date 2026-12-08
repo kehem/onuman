@@ -191,7 +191,7 @@ const onlyNumber = (event: Event, field: string) => {
             <!-- ------------------------------------------
             COLUMN HEIGHT
             ------------------------------------------ -->
-            <UnitConverterInput :value="columnHeight" :modelValue="columnHeight" inputId="columnHeight"
+            <UnitConverterInput :value="columnHeight" :modelValue="columnHeight" :originalValue="originalColumnHeight" inputId="columnHeight"
                 @update:modelValue="emit('update:columnHeight', $event)"
                 @update:originalValue="handleOriginalValue('columnHeight', $event)">
                 <template #label>Column Height</template>
@@ -209,7 +209,7 @@ const onlyNumber = (event: Event, field: string) => {
             <!-- ------------------------------------------
                             CLEAR COVER
             ------------------------------------------ -->
-            <UnitConverterInput :value="clearCover" :modelValue="clearCover" inputId="clearCover"
+            <UnitConverterInput :value="clearCover" :modelValue="clearCover" :originalValue="originalClearCover" inputId="clearCover"
                 @update:modelValue="emit('update:clearCover', $event)"
                 @update:originalValue="handleOriginalValue('clearCover', $event)">
                 <template #label>Clear Cover</template>
@@ -227,7 +227,7 @@ const onlyNumber = (event: Event, field: string) => {
             <!-- ------------------------------------------
                 COLUMN RADIUS (CIRCULAR TYPE ONLY)
             ------------------------------------------ -->
-            <UnitConverterInput v-if="columnShape" :value="columnRadius" :modelValue="columnRadius"
+            <UnitConverterInput v-if="columnShape" :value="columnRadius" :modelValue="columnRadius" :originalValue="originalColumnRadius"
                 inputId="columnRadius" @update:modelValue="emit('update:columnRadius', $event)"
                 @update:originalValue="handleOriginalValue('columnRadius', $event)">
                 <template #label>Column Diameter</template>
@@ -245,7 +245,7 @@ const onlyNumber = (event: Event, field: string) => {
             <!-- ------------------------------------------
             COLUMN WIDTH (RECTANGLE ONLY)
             ------------------------------------------ -->
-            <UnitConverterInput v-if="!columnShape" :value="columnWidth" :modelValue="columnWidth" inputId="columnWidth"
+            <UnitConverterInput v-if="!columnShape" :value="columnWidth" :modelValue="columnWidth" :originalValue="originalColumnWidth" inputId="columnWidth"
                 @update:modelValue="emit('update:columnWidth', $event)"
                 @update:originalValue="handleOriginalValue('columnWidth', $event)">
                 <template #label>Column Width</template>
@@ -263,7 +263,7 @@ const onlyNumber = (event: Event, field: string) => {
             <!-- ------------------------------------------
             COLUMN LENGTH (RECTANGLE ONLY)
             ------------------------------------------ -->
-            <UnitConverterInput v-if="!columnShape" :value="columnLength" :modelValue="columnLength"
+            <UnitConverterInput v-if="!columnShape" :value="columnLength" :modelValue="columnLength" :originalValue="originalColumnLength"
                 inputId="columnLength" @update:modelValue="emit('update:columnLength', $event)"
                 @update:originalValue="handleOriginalValue('columnLength', $event)">
                 <template #label>Column Length</template>

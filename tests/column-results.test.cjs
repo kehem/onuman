@@ -118,6 +118,75 @@ test('column results keep each record, actions, units and overall totals connect
   }
 })
 
+test('output shows the value that was typed in the input instead of a re-converted rounded value', async () => {
+  const component = await loadComponent()
+  const columns = [{
+    id: 7, name: 'C7', type: 'Rectangle', quantity: 2,
+    height: 3000, height_original: '3 m',
+    clear_cover: 40, clear_cover_original: '40 mm',
+    width: 250, width_original: '25 cm',
+    length: 400, length_original: '40 cm',
+    diameter: 0, diameter_original: '',
+    area: 100000, volume: 300000000,
+    reinforcements: [{ rod_qty: 4, rod_diameter: 16, weight: 36.53, support: true, height_original: '3.2 m' }],
+    stirrups: [
+      { diameter: '8', deduction: '100', diameter_original: '8 mm', deduction_original: '10 cm', height: '0', height_original: '', weight: '22.5', total_ring: '12' },
+      { diameter: '12', deduction: '30', diameter_original: '12 mm', deduction_original: '3 cm', height: '900', height_original: '90 cm', weight: '5', total_ring: '4' }
+    ]
+  }]
+  const host = createHost()
+  try {
+    host.render(h(component, { columns, type: 'exterior/column', totalVolume: 300000000 }), host.root)
+    await nextTick()
+    const card = all(host.root, n => n.type === 'article')[0]
+    const rendered = text(card)
+    // Height/width/length are printed exactly as they were entered, in their own unit.
+    assert.match(rendered, /Height\s+3 m/)
+    assert.match(rendered, /Width\s+25 cm/)
+    assert.match(rendered, /Length\s+40 cm/)
+    assert.doesNotMatch(rendered, /Height\s+9\.84 ft/)
+    assert.doesNotMatch(rendered, /Width\s+0\.82 ft/)
+    // Stirrup values keep their input unit as well, and the stirrup height is no longer
+    // printed as "900 ft" (mm value with the target unit label glued on).
+    assert.match(rendered, /10 cm/)
+    assert.match(rendered, /3 cm/)
+    assert.match(rendered, /90 cm/)
+    assert.doesNotMatch(rendered, /900 ft/)
+    // Computed quantities still follow the selected output unit.
+    assert.match(rendered, /Area\s+1\.08 ft/)
+    assert.match(text(host.root), /Total volume\s+10\.59\s+ft/)
+  } finally {
+    host.render(null, host.root)
+  }
+})
+
+test('wall outputs show the typed clear cover and dimensions', async () => {
+  const component = await loadComponent()
+  const columns = [{
+    id: 8, name: 'W1', type: 'Rectangle', quantity: 1,
+    height: 3048, height_original: '10 ft',
+    clear_cover: 40, clear_cover_original: '40 mm',
+    width: 250, width_original: '25 cm',
+    length: 400, length_original: '40 cm',
+    diameter: 0, diameter_original: '',
+    area: 100000, volume: 300000000, reinforcements: [], stirrups: []
+  }]
+  const host = createHost()
+  try {
+    host.render(h(component, { columns, kind: 'wall', type: 'exterior/lift', totalVolume: 300000000 }), host.root)
+    await nextTick()
+    const card = all(host.root, n => n.type === 'article')[0]
+    const rendered = text(card)
+    assert.match(rendered, /Height\s+10 ft/)
+    assert.match(rendered, /Clear cover\s+40 mm/)
+    assert.match(rendered, /Width\s+25 cm/)
+    assert.match(rendered, /Length\s+40 cm/)
+    assert.doesNotMatch(rendered, /0\.08 ft/)
+  } finally {
+    host.render(null, host.root)
+  }
+})
+
 test('other structural outputs keep duplicate-name details, page fields, totals and actions linked by record', async () => {
   const component = await loadComponent()
   for (const kind of ['pile', 'footing', 'beam', 'wall']) {

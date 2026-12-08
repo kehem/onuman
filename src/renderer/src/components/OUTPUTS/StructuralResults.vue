@@ -31,11 +31,11 @@
               <td><Comments :typeid="column.id" :type="type" />{{ column.name }} <span class="column-id">#{{ column.id }}</span></td>
               <td v-if="hasShape">{{ column.type }}</td>
               <td>{{ formatNumber(column.quantity) }}</td>
-              <td>{{ formatNumber(unitStore.convertUnit('mm', column.height)) }} {{ unitStore.targetUnit }}</td>
-              <td v-if="kind === 'wall'">{{ linearValue(column.clear_cover) }}</td>
-              <td v-if="hasDimensions">{{ kind === 'wall' ? linearValue(column.width) : dimension(column.width) }}</td>
-              <td v-if="hasDimensions">{{ kind === 'wall' ? linearValue(column.length) : dimension(column.length) }}</td>
-              <td v-if="hasShape">{{ dimension(column.diameter) }}</td>
+              <td>{{ linearValue(column.height, column.height_original) }}</td>
+              <td v-if="kind === 'wall'">{{ linearValue(column.clear_cover, column.clear_cover_original) }}</td>
+              <td v-if="hasDimensions">{{ kind === 'wall' ? linearValue(column.width, column.width_original) : dimension(column.width, column.width_original) }}</td>
+              <td v-if="hasDimensions">{{ kind === 'wall' ? linearValue(column.length, column.length_original) : dimension(column.length, column.length_original) }}</td>
+              <td v-if="hasShape">{{ dimension(column.diameter, column.diameter_original) }}</td>
               <td>{{ formatNumber(unitStore.convertUnit('mm', column.area, 2)) }} {{ unitStore.targetUnit }}<sup>2</sup></td>
               <td>{{ formatNumber(unitStore.convertUnit('mm', column.volume, 3)) }} {{ unitStore.targetUnit }}<sup>3</sup></td>
               <td class="action"><Actions :type="type" :sectionDATA="column" @send-data="emit('edit', $event)" @delete-data="emit('delete', $event)" /></td>
@@ -68,11 +68,11 @@
 
         <div class="column-properties">
           <div><span>Quantity</span><strong>{{ formatNumber(column.quantity) }}</strong></div>
-          <div><span>Height</span><strong>{{ formatNumber(unitStore.convertUnit('mm', column.height)) }} {{ unitStore.targetUnit }}</strong></div>
-          <div v-if="kind === 'wall'"><span>Clear cover</span><strong>{{ linearValue(column.clear_cover) }}</strong></div>
-          <div v-if="!hasShape || column.type === 'Rectangle' || (column.width !== undefined && column.width > 0)"><span>Width</span><strong>{{ kind === 'wall' ? linearValue(column.width) : dimension(column.width) }}</strong></div>
-          <div v-if="!hasShape || column.type === 'Rectangle' || (column.length !== undefined && column.length > 0)"><span>Length</span><strong>{{ kind === 'wall' ? linearValue(column.length) : dimension(column.length) }}</strong></div>
-          <div v-if="hasShape"><span>Diameter</span><strong>{{ dimension(column.diameter) }}</strong></div>
+          <div><span>Height</span><strong>{{ linearValue(column.height, column.height_original) }}</strong></div>
+          <div v-if="kind === 'wall'"><span>Clear cover</span><strong>{{ linearValue(column.clear_cover, column.clear_cover_original) }}</strong></div>
+          <div v-if="!hasShape || column.type === 'Rectangle' || (column.width !== undefined && column.width > 0)"><span>Width</span><strong>{{ kind === 'wall' ? linearValue(column.width, column.width_original) : dimension(column.width, column.width_original) }}</strong></div>
+          <div v-if="!hasShape || column.type === 'Rectangle' || (column.length !== undefined && column.length > 0)"><span>Length</span><strong>{{ kind === 'wall' ? linearValue(column.length, column.length_original) : dimension(column.length, column.length_original) }}</strong></div>
+          <div v-if="hasShape"><span>Diameter</span><strong>{{ dimension(column.diameter, column.diameter_original) }}</strong></div>
           <div><span>Area</span><strong>{{ formatNumber(unitStore.convertUnit('mm', column.area, 2)) }} {{ unitStore.targetUnit }}<sup>2</sup></strong></div>
           <div><span>Volume</span><strong>{{ formatNumber(unitStore.convertUnit('mm', column.volume, 3)) }} {{ unitStore.targetUnit }}<sup>3</sup></strong></div>
         </div>
@@ -103,11 +103,11 @@
               <table class="detail-table">
                 <thead><tr><th scope="col">Diameter</th><th scope="col">Deduction</th><th scope="col">Weight</th><th scope="col">Total ring</th><th scope="col">Height</th></tr></thead>
                 <tbody><tr v-for="(item, index) in column.stirrups" :key="index">
-                  <td>{{ Number(item.diameter) || 0 }} mm</td>
-                  <td>{{ formatNumber(unitStore.convertUnit('mm', Number(item.deduction) || 0)) }} {{ unitStore.targetUnit }}</td>
+                  <td>{{ diameterValue(item.diameter, item.diameter_original) }}</td>
+                  <td>{{ linearValue(Number(item.deduction) || 0, item.deduction_original) }}</td>
                   <td>{{ formatNumber(Number(item.weight) || 0) }} Kg/ft</td>
                   <td>{{ formatNumber(Number(item.total_ring) || 0) }} pcs</td>
-                  <td>{{ Number(item.height) ? `${formatNumber(Number(item.height))} ${unitStore.targetUnit}` : '—' }}</td>
+                  <td>{{ measureOrDash(item.height, item.height_original) }}</td>
                 </tr></tbody>
               </table>
             </div>
@@ -147,15 +147,21 @@ import Comments from '../Dashboard/Comments.vue'
 import Actions from './Actions.vue'
 
 interface ResultReinforcement {
-  rod_qty?: number; rod_diameter?: number; support?: boolean; weight?: number
+  rod_qty?: number; rod_diameter?: number; support?: boolean; weight?: number; height_original?: string
   horizontal_diameter?: number; horizontal_bar?: number; horizontal_weight?: number
   vertical_bar?: number; vertical_weight?: number
+}
+interface ResultStirrup {
+  diameter: string; deduction: string; weight?: string; total_ring?: string; height?: string
+  diameter_original?: string; deduction_original?: string; height_original?: string
 }
 interface ResultItem {
   id: number; name: string; type: string; quantity: number; height: number
   width?: number; length?: number; diameter?: number; clear_cover?: number
+  height_original?: string; width_original?: string; length_original?: string
+  diameter_original?: string; clear_cover_original?: string
   area: number; volume: number; reinforcements?: ResultReinforcement[]
-  stirrups?: { diameter: string; deduction: string; weight?: string; total_ring?: string; height?: string }[]
+  stirrups?: ResultStirrup[]
 }
 const props = withDefaults(defineProps<{ columns: ResultItem[]; type: string; totalVolume: number; kind?: 'column' | 'pile' | 'footing' | 'beam' | 'wall' }>(), { kind: 'column' })
 const emit = defineEmits<{ (e: 'edit', data: InputItems): void; (e: 'delete', id: string): void }>()
@@ -185,10 +191,31 @@ const weightByDiameter = computed(() => {
     .sort((a, b) => a.diameter === null ? 1 : b.diameter === null ? -1 : a.diameter - b.diameter)
 })
 const combinedWeight = computed(() => weightByDiameter.value.reduce((sum, row) => sum + row.weight, 0))
-const linearValue = (value: number | undefined) => `${formatNumber(unitStore.convertUnit('mm', value ?? 0))} ${unitStore.targetUnit}`
-const dimension = (value: number | undefined) => value !== undefined && value > 0
-  ? `${formatNumber(unitStore.convertUnit('mm', value))} ${unitStore.targetUnit}`
-  : 'N/A'
+// The value the user typed is stored next to the millimetre value (*_original). Showing it
+// verbatim keeps the output identical to the input, instead of re-converting mm into the
+// global target unit and printing a rounded number that no longer matches what was entered.
+// Records without an original value (old/preset data) still fall back to the converted value.
+const enteredValue = (original?: string | null) => (original ?? '').trim()
+const convertedLinear = (value: number | undefined) =>
+  `${formatNumber(unitStore.convertUnit('mm', value ?? 0))} ${unitStore.targetUnit}`
+const linearValue = (value: number | undefined, original?: string | null) =>
+  enteredValue(original) || convertedLinear(value)
+const dimension = (value: number | undefined, original?: string | null) => {
+  const entered = enteredValue(original)
+  if (entered) return entered
+  return value !== undefined && value > 0
+    ? `${formatNumber(unitStore.convertUnit('mm', value))} ${unitStore.targetUnit}`
+    : 'N/A'
+}
+// Bar diameters stay in millimetres unless the user typed them in another unit.
+const diameterValue = (value: string | number | undefined, original?: string | null) =>
+  enteredValue(original) || `${Number(value) || 0} mm`
+const measureOrDash = (value: string | number | undefined, original?: string | null) => {
+  const numeric = Number(value)
+  if (!numeric) return '—'
+  return enteredValue(original) ||
+    `${formatNumber(unitStore.convertUnit('mm', numeric))} ${unitStore.targetUnit}`
+}
 </script>
 
 <style scoped>
