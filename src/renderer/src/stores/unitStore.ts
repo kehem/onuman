@@ -10,13 +10,15 @@ export const useUnitStore = defineStore('unitStore', {
       this.targetUnit = unit
     },
     convertUnit(fromUnit: string, value: number, dimension: number = 1): number {
+      // Exact factors (1 mm expressed in the unit) so a value converted to another
+      // unit and back lands on the number that was entered instead of drifting.
       const conversionRates: Record<string, number> = {
         mm: 1,
         cm: 0.1,
         m: 0.001,
-        in: 0.0393701,
-        ft: 0.00328084,
-        yd: 0.00109361
+        in: 1 / 25.4,
+        ft: 1 / 304.8,
+        yd: 1 / 914.4
       }
 
       const fromRate = conversionRates[fromUnit]

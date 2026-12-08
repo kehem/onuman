@@ -20,15 +20,15 @@
         <div class="unit-help-text" v-if="showHelp">
             <small>
                 <strong>Linear:</strong> mm, cm, m, in, ft, yd<br>
-                <strong>Square:</strong> smm, scm, sm, sin, sft, syd<br>
-                <strong>Cubic:</strong> cmm, ccm, cm, cin, cft, cyd
+                <strong>Square:</strong> smm, scm, sm, sin, sft, syd <em>(or mm², cm², m², in², ft², yd²)</em><br>
+                <strong>Cubic:</strong> cmm, ccm, cum, cin, cft, cyd <em>(or mm³, cm³, m³, in³, ft³, yd³)</em>
             </small>
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import { useUnitConverter } from '../../composables/useUnitConverter';
 import { useUnitStore } from '../../stores/unitStore';
 
@@ -49,7 +49,7 @@ const emit = defineEmits<{
 }>();
 
 // LOCAL STATE FOR USER INPUT
-const userInput = ref<string>(props.modelValue || '');
+const userInput = ref<string>('')
 
 // GET UNIT CONVERTER FUNCTION AND STORE
 const { convertToMm } = useUnitConverter();
@@ -57,7 +57,17 @@ const unitStore = useUnitStore();
 
 // STATE FOR ERROR MESSAGE AND ORIGINAL INPUT DISPLAY
 const errorMessage = ref<string | null>(null);
-const resultOriginalInputs = ref<string>(props.originalValue || '');
+const resultOriginalInputs = ref<string>('');
+
+// A conversion triggered by this component emits modelValue + originalValue.
+// Those echoes must not overwrite the text the user is typing, while a value
+// coming from the parent (opening another record, preset, reset) must.
+let isInternalUpdate = false;
+
+// The value shown in the box: the text the user typed when the record has it,
+// otherwise the stored millimetre value.
+const externalDisplayText = () =>
+    (props.originalValue || '').trim() || props.modelValue || '';
 
 // HANDLE INPUT CHANGE AND PERFORM CONVERSION
 const handleInput = () => {
@@ -83,42 +93,20 @@ const handleInput = () => {
 
     // EMIT UNCONVERTED/ORIGINAL INPUT VALUE
     emit('update:originalValue', resultOriginalInputs.value);
+
+    isInternalUpdate = true;
+    nextTick(() => { isInternalUpdate = false; });
 };
 
-// WATCH FOR EXTERNAL CHANGES TO modelValue PROP AND UPDATE LOCAL STATE
+// SYNC WITH THE PARENT WHEN A DIFFERENT RECORD/PRESET IS LOADED
 watch(
-    () => props.modelValue,
-    (newValue) => {
-        // Only overwrite userInput if the new modelValue is NOT the original text
-        // (i.e. if it's a numeric mm string, or if userInput is empty)
-        // This preserves the user's typed unit text (e.g. "3 ft 6 in") after blur
-        if (newValue !== userInput.value) {
-            // Check if the new value is a standard mm string (e.g. "1066.8 mm")
-            // and if the userInput is already the original text (not mm), we don't overwrite.
-            // But if the component is initialized or reset, we should overwrite.
-            const isMmString = /^[-+]?[0-9]*\.?[0-9]+\s*mm(?:²|³)?$/i.test(newValue);
-            
-            // If the new value is an mm string AND userInput is NOT an mm string,
-            // it means the parent updated the modelValue (e.g. from API) but the user
-            // has already typed something else. In that case, we keep the user's text.
-            // However, if the component is just mounting or the user cleared it, we update.
-            if (isMmString && userInput.value && !/^[-+]?[0-9]*\.?[0-9]+\s*mm(?:²|³)?$/i.test(userInput.value)) {
-                // Keep userInput (the original unit text)
-            } else {
-                userInput.value = newValue;
-            }
-        }
-    },
-    { immediate: true }
-);
-
-// WATCH FOR EXTERNAL CHANGES TO originalValue PROP AND UPDATE LOCAL STATE
-watch(
-    () => props.originalValue,
-    (newValue) => {
-        if (newValue !== resultOriginalInputs.value) {
-            resultOriginalInputs.value = newValue || '';
-        }
+    [() => props.modelValue, () => props.originalValue],
+    () => {
+        if (isInternalUpdate) return;
+        const original = (props.originalValue || '').trim();
+        userInput.value = externalDisplayText();
+        resultOriginalInputs.value = original;
+        errorMessage.value = null;
     },
     { immediate: true }
 );
