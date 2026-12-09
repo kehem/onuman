@@ -354,3 +354,30 @@ test('inline comments load and save against the column ID', async () => {
     delete global.commentTestCalls
   }
 })
+
+test('rows saved with the old cm bug show the repaired measurement, not "25 m³"', async () => {
+  const component = await loadComponent()
+  const columns = [{
+    id: 9, name: 'Legacy', type: 'Rectangle', quantity: 1,
+    height: 300000000000, height_original: '300 m³',
+    clear_cover: 4000000000, clear_cover_original: '4 m³',
+    width: 25000000000, width_original: '25 m³',
+    length: 400, length_original: '40 cm',
+    diameter: 0, diameter_original: '', area: 0, volume: 0, reinforcements: [], stirrups: []
+  }]
+  const host = createHost()
+  try {
+    host.render(h(component, { columns, kind: 'wall', type: 'exterior/lift', totalVolume: 0 }), host.root)
+    await nextTick()
+    const card = all(host.root, n => n.type === 'article')[0]
+    const rendered = text(card)
+    assert.match(rendered, /Height\s+300 cm/)
+    assert.match(rendered, /Clear cover\s+4 cm/)
+    assert.match(rendered, /Width\s+25 cm/)
+    assert.match(rendered, /Length\s+40 cm/)
+    assert.doesNotMatch(rendered, /m³/)
+    assert.doesNotMatch(rendered, /25 000 000 000|25000000000/)
+  } finally {
+    host.render(null, host.root)
+  }
+})

@@ -11,6 +11,7 @@ import Tooltip from '../../../components/Initializers/ToolTip.vue';
 import { useToast } from '../../../composables/Toast';
 import { useImageUploader } from '../../../composables/useImageUploader';
 import { useApi } from '../../../composables/useApi';
+import { repairLegacyLinear } from '../../../composables/legacyUnitRepair';
 const { get, post, stripMm } = useApi()
 
 // IMAGE UPLOADER COMPOSABLE
@@ -245,33 +246,53 @@ const populateForm = (data: ColumnItem, isPreset = false) => {
 
 
 
+    // A record saved while "cm" meant "cubic metre" holds a nonsense millimetre value
+    // (25 cm -> 25 000 000 000). Repair it here so the form - and the next save - carry the
+    // measurement the user actually typed.
+    const repair = (value: unknown, original: unknown) => {
+        const fixed = repairLegacyLinear(value, original);
+        return {
+            value: fixed ? fixed.value : (Number(value) || 0),
+            original: fixed ? fixed.original : (typeof original === 'string' ? original : '')
+        };
+    };
+
+    const height = repair(data.height, data.height_original);
+    const clearCoverValue = repair(data.clear_cover, data.clear_cover_original);
+    const width = repair(data.width, data.width_original);
+    const length = repair(data.length, data.length_original);
+    const diameter = repair(data.diameter, data.diameter_original);
+
     selectedPile.value = data.name || '';
     columnType.value = data.column_type === 'short';
     columnShape.value = data.type === 'Circular';
     columnName.value = isPreset ? '' : data.name || '';
     columnQty.value = data.quantity?.toString() || '';
-    columnHeight.value = data.height ? `${data.height} mm` : '';
-    clearCover.value = data.clear_cover ? `${data.clear_cover} mm` : '';
-    columnWidth.value = data.width ? `${data.width} mm` : '';
-    columnLength.value = data.length ? `${data.length} mm` : '';
-    columnRadius.value = data.diameter ? `${data.diameter} mm` : '';
+    columnHeight.value = height.value ? `${height.value} mm` : '';
+    clearCover.value = clearCoverValue.value ? `${clearCoverValue.value} mm` : '';
+    columnWidth.value = width.value ? `${width.value} mm` : '';
+    columnLength.value = length.value ? `${length.value} mm` : '';
+    columnRadius.value = diameter.value ? `${diameter.value} mm` : '';
 
-    basicOriginalValues.value.columnHeight = data.height_original;
-    basicOriginalValues.value.clearCover = data.clear_cover_original;
-    basicOriginalValues.value.columnWidth = data.width_original;
-    basicOriginalValues.value.columnLength = data.length_original;
-    basicOriginalValues.value.columnRadius = data.diameter_original;
+    basicOriginalValues.value.columnHeight = height.original;
+    basicOriginalValues.value.clearCover = clearCoverValue.original;
+    basicOriginalValues.value.columnWidth = width.original;
+    basicOriginalValues.value.columnLength = length.original;
+    basicOriginalValues.value.columnRadius = diameter.original;
 
-    const defaultHeight = data.height ? `${data.height} mm` : '';
-    const defaultHeightOriginal = data.height_original || '';
+    const defaultHeight = height.value ? `${height.value} mm` : '';
+    const defaultHeightOriginal = height.original;
 
-    reinforcements.value = data.reinforcements?.map(r => ({
-        qty: r.rod_qty.toString(),
-        diameter: r.rod_diameter || 0,
-        support: r.support || false,
-        height: r.height ? `${r.height} mm` : defaultHeight,
-        height_original: r.height_original || defaultHeightOriginal
-    })) || [{
+    reinforcements.value = data.reinforcements?.map(r => {
+        const rodHeight = repair(r.height, r.height_original);
+        return {
+            qty: (r.rod_qty ?? '').toString(),
+            diameter: r.rod_diameter || 0,
+            support: r.support || false,
+            height: rodHeight.value ? `${rodHeight.value} mm` : defaultHeight,
+            height_original: rodHeight.original || defaultHeightOriginal
+        };
+    }) || [{
         qty: '',
         diameter: 0,
         support: false,
@@ -280,33 +301,46 @@ const populateForm = (data: ColumnItem, isPreset = false) => {
     }];
 
 
-    spacing.value = data.stirrups?.[0]?.deduction ? `${data.stirrups[0].deduction} mm` : '';
-    rodDiameter.value = data.stirrups?.[0]?.diameter ? `${data.stirrups[0].diameter} mm` : '';
-    midSpacing.value = data.stirrups?.[1]?.deduction ? `${data.stirrups[1].deduction} mm` : '';
-    midRodDiameter.value = data.stirrups?.[1]?.diameter ? `${data.stirrups[1].diameter} mm` : '';
+    const firstStirrup = data.stirrups?.[0];
+    const secondStirrup = data.stirrups?.[1];
+    const firstDeduction = repair(firstStirrup?.deduction, firstStirrup?.deduction_original);
+    const firstDiameter = repair(firstStirrup?.diameter, firstStirrup?.diameter_original);
+    const secondDeduction = repair(secondStirrup?.deduction, secondStirrup?.deduction_original);
+    const secondDiameter = repair(secondStirrup?.diameter, secondStirrup?.diameter_original);
+
+    spacing.value = firstDeduction.value ? `${firstDeduction.value} mm` : '';
+    rodDiameter.value = firstDiameter.value ? `${firstDiameter.value} mm` : '';
+    midSpacing.value = secondDeduction.value ? `${secondDeduction.value} mm` : '';
+    midRodDiameter.value = secondDiameter.value ? `${secondDiameter.value} mm` : '';
 
     // STIRRUPS
-    spacing_original.value = data.stirrups?.[0]?.deduction_original || '';
-    rodDiameter_original.value = data.stirrups?.[0]?.diameter_original || '';
-    midSpacing_original.value = data.stirrups?.[1]?.deduction_original || '';
-    midRodDiameter_original.value = data.stirrups?.[1]?.diameter_original || '';
+    spacing_original.value = firstDeduction.original;
+    rodDiameter_original.value = firstDiameter.original;
+    midSpacing_original.value = secondDeduction.original;
+    midRodDiameter_original.value = secondDiameter.original;
 
     stirrupOriginalValues.value.spacing = spacing_original.value;
     stirrupOriginalValues.value.rodDiameter = rodDiameter_original.value;
     stirrupOriginalValues.value.midSpacing = midSpacing_original.value;
     stirrupOriginalValues.value.midRodDiameter = midRodDiameter_original.value;
 
-    stirrups.value = data.stirrups?.slice(2).map(s => ({
-        deduction: s.deduction ? `${s.deduction} mm` : '',
-        diameter: s.diameter ? `${s.diameter} mm` : '',
-        length: s.length ? `${s.length} mm` : '',
-        height: (s.height ?? s.length) ? `${s.height ?? s.length} mm` : '',
-        deduction_original: s.deduction_original || '',
-        diameter_original: s.diameter_original || '',
-        height_original: s.height_original || '',
-        length_original: s.length_original || '',
-        weight_original: s.weight_original || ''
-    })) || [];
+    stirrups.value = data.stirrups?.slice(2).map(s => {
+        const deduction = repair(s.deduction, s.deduction_original);
+        const rodDiameterValue = repair(s.diameter, s.diameter_original);
+        const stirrupHeight = repair(s.height ?? s.length, s.height_original);
+        const stirrupLength = repair(s.length, s.length_original);
+        return {
+            deduction: deduction.value ? `${deduction.value} mm` : '',
+            diameter: rodDiameterValue.value ? `${rodDiameterValue.value} mm` : '',
+            length: stirrupLength.value ? `${stirrupLength.value} mm` : '',
+            height: stirrupHeight.value ? `${stirrupHeight.value} mm` : '',
+            deduction_original: deduction.original,
+            diameter_original: rodDiameterValue.original,
+            height_original: stirrupHeight.original,
+            length_original: stirrupLength.original,
+            weight_original: s.weight_original || ''
+        };
+    }) || [];
 
     imageURL.value = data.imageUrl || null;
     saveAsPreset.value = data.preset || false;

@@ -208,3 +208,50 @@ test('column child inputs pass dimensions, reinforcement and stirrup edits into 
     global.window = oldWindow; global.document = oldDocument
   }
 })
+
+test('opening a column saved with the old cm bug loads the repaired dimensions', async () => {
+  const component = await buildColumnComponent()
+  const oldWindow = global.window, oldDocument = global.document
+  const requests = []
+  global.window = { location: { reload() {} } }
+  global.document = { querySelector: () => null }
+  global.__columnTest = { post: async (url, payload) => { requests.push({ url, payload }); return { id: 9 } } }
+  const host = createHost()
+  const legacy = {
+    id: 9, name: 'Legacy', floor: 0, column_type: 'short', type: 'Rectangle', quantity: 3,
+    height: 300000000000, height_original: '300 m³',
+    clear_cover: 4000000000, clear_cover_original: '4 m³',
+    width: 25000000000, width_original: '25 m³',
+    length: 400, length_original: '40 cm', diameter: 0, diameter_original: '',
+    reinforcements: [{ rod_qty: 4, rod_diameter: 16, support: true, height: 350000000000, height_original: '350 m³' }],
+    stirrups: [
+      { deduction: '100', diameter: '8', deduction_original: '10 cm', diameter_original: '8 mm' },
+      { deduction: '15000000000', diameter: '10', deduction_original: '15 m³', diameter_original: '10 mm' },
+      { deduction: '30', diameter: '12', height: '90000000000', deduction_original: '3 cm', diameter_original: '12 mm', height_original: '90 m³' }
+    ]
+  }
+  const selected = ref(legacy)
+  const app = { setup: () => () => h(component, { projectID: 42, columnData: selected.value }) }
+  try {
+    host.render(h(app), host.root)
+    await nextTick()
+    const form = find(host.root, 'form')
+    await form.props.onSubmit({ preventDefault() {} })
+    await nextTick()
+
+    const request = requests.at(-1)
+    assert.equal(request.url, '/api/column/update/9')
+    assert.deepEqual(
+      [request.payload.height, request.payload.height_original, request.payload.clear_cover, request.payload.clear_cover_original,
+        request.payload.width, request.payload.width_original, request.payload.length, request.payload.length_original],
+      [3000, '300 cm', 40, '4 cm', 250, '25 cm', 400, '40 cm']
+    )
+    assert.deepEqual([request.payload.reinforcements[0].height, request.payload.reinforcements[0].height_original], [3500, '350 cm'])
+    assert.deepEqual([request.payload.stirrups[1].deduction, request.payload.stirrups[1].deduction_original], [150, '15 cm'])
+    assert.deepEqual([request.payload.stirrups[2].height, request.payload.stirrups[2].height_original], [900, '90 cm'])
+  } finally {
+    host.render(null, host.root)
+    delete global.__columnTest
+    global.window = oldWindow; global.document = oldDocument
+  }
+})
