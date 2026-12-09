@@ -143,6 +143,7 @@ import { computed } from 'vue'
 import type { InputItems } from '../../Interfaces/Inputs'
 import { formatNumber } from '../../composables/DecimalNumberValidator'
 import { useUnitStore } from '../../stores/unitStore'
+import { repairLegacyLinear } from '../../composables/legacyUnitRepair'
 import Comments from '../Dashboard/Comments.vue'
 import Actions from './Actions.vue'
 
@@ -196,12 +197,16 @@ const combinedWeight = computed(() => weightByDiameter.value.reduce((sum, row) =
 // global target unit and printing a rounded number that no longer matches what was entered.
 // Records without an original value (old/preset data) still fall back to the converted value.
 const enteredValue = (original?: string | null) => (original ?? '').trim()
+// Rows saved while "cm" was read as cubic metre carry "25 m³" for a 25 cm measurement.
+// Show the repaired text instead of the nonsense original.
+const originalForDisplay = (value: number | string | undefined, original?: string | null) =>
+  repairLegacyLinear(value, original)?.original || enteredValue(original)
 const convertedLinear = (value: number | undefined) =>
   `${formatNumber(unitStore.convertUnit('mm', value ?? 0))} ${unitStore.targetUnit}`
 const linearValue = (value: number | undefined, original?: string | null) =>
-  enteredValue(original) || convertedLinear(value)
+  originalForDisplay(value, original) || convertedLinear(value)
 const dimension = (value: number | undefined, original?: string | null) => {
-  const entered = enteredValue(original)
+  const entered = originalForDisplay(value, original)
   if (entered) return entered
   return value !== undefined && value > 0
     ? `${formatNumber(unitStore.convertUnit('mm', value))} ${unitStore.targetUnit}`
@@ -209,11 +214,11 @@ const dimension = (value: number | undefined, original?: string | null) => {
 }
 // Bar diameters stay in millimetres unless the user typed them in another unit.
 const diameterValue = (value: string | number | undefined, original?: string | null) =>
-  enteredValue(original) || `${Number(value) || 0} mm`
+  originalForDisplay(value, original) || `${Number(value) || 0} mm`
 const measureOrDash = (value: string | number | undefined, original?: string | null) => {
   const numeric = Number(value)
   if (!numeric) return '—'
-  return enteredValue(original) ||
+  return originalForDisplay(value, original) ||
     `${formatNumber(unitStore.convertUnit('mm', numeric))} ${unitStore.targetUnit}`
 }
 </script>

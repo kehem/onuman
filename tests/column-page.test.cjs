@@ -115,6 +115,7 @@ async function loadPage() {
 async function mountPage(Page, options = {}) {
   const { createPinia, setActivePinia } = require('pinia')
   const requests = []
+  const posts = []
   // An option that is not given answers with an empty list; null and '' are real payloads.
   const respond = (name, url) => (name in options ? (typeof options[name] === 'function' ? options[name](url) : options[name]) : [])
   const oldDocument = global.document, oldLocalStorage = global.localStorage
@@ -132,6 +133,7 @@ async function mountPage(Page, options = {}) {
         if (url.startsWith('/api/rcc_calculate')) return RCC
         throw new Error(`unexpected request ${url}`)
       },
+      post: async (url, body) => { posts.push({ url, payload: body }); return { ...body } },
       delete: async url => { requests.push(`DELETE ${url}`); return {} }
     }
   }
@@ -151,7 +153,7 @@ async function mountPage(Page, options = {}) {
   const tabs = group => all(host.root, n => typeof n.props.class === 'string' && n.props.class.split(' ').includes(group))[0]
   const tabLabels = group => (tabs(group)?.children || []).filter(n => n.type === 'div' && n.props.class).map(n => ({ label: text(n).trim(), active: n.props.class.split(' ').includes('active'), node: n }))
   return {
-    host, requests, errors,
+    host, requests, posts, errors,
     unmount() {
       host.render(null, host.root)
       delete globalThis.__columnPageTest
@@ -249,6 +251,55 @@ test('column page still loads data on tab clicks after the first request failed'
       '/api/column/list/3/long?projectId=42'
     ])
     assert.equal(page.cards().length, 1)
+  } finally {
+    page.unmount()
+  }
+})
+
+// Records saved while "cm" was read as cubic metre still hold the corrupted millimetre values,
+// so the area/volume the server computed from them are wrong. Opening the page re-saves those
+// rows once and reloads so the corrected numbers are shown.
+test('columns saved with the old cm bug are recalculated and reloaded once', async () => {
+  const Page = await loadPage()
+  const legacy = {
+    ...COLUMN_DATA[0], id: 51, width: 25000000000, width_original: '25 m³',
+    clear_cover: 4000000000, clear_cover_original: '4 m³',
+    area: 9000000000000, volume: 9000000000000000
+  }
+  const fixed = { ...legacy, width: 250, width_original: '25 cm', clear_cover: 40, clear_cover_original: '4 cm', area: 100000, volume: 300000000 }
+  let latestCalls = 0
+  const page = await mountPage(Page, {
+    latest: () => {
+      latestCalls += 1
+      return latestCalls === 1 ? [legacy] : [fixed]
+    }
+  })
+  try {
+    assert.deepEqual(page.errors, [])
+    assert.equal(latestCalls, 2)
+    assert.equal(page.posts.length, 1)
+    assert.equal(page.posts[0].url, '/api/column/update/51')
+    assert.deepEqual(
+      [page.posts[0].payload.width, page.posts[0].payload.width_original, page.posts[0].payload.clear_cover, page.posts[0].payload.clear_cover_original],
+      [250, '25 cm', 40, '4 cm']
+    )
+    assert.deepEqual(
+      [page.posts[0].payload.height, page.posts[0].payload.length, page.posts[0].payload.type, page.posts[0].payload.quantity],
+      [3000, 400, 'Rectangle', 2]
+    )
+    assert.match(text(page.cards()[0]), /25 cm/)
+    assert.match(text(page.cards()[0]), /Area\s+100000\s+mm/)
+  } finally {
+    page.unmount()
+  }
+})
+
+test('columns that are already correct are never re-saved', async () => {
+  const Page = await loadPage()
+  const page = await mountPage(Page, { latest: COLUMN_DATA })
+  try {
+    assert.deepEqual(page.errors, [])
+    assert.equal(page.posts.length, 0)
   } finally {
     page.unmount()
   }

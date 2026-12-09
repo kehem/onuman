@@ -47,7 +47,8 @@ import CurrentPath from '../../components/Dashboard/CurrentPath.vue';
 import ColumnInputs from '../../components/INPUTS/COLUMN/ColumnInputs.vue';
 import StructuralResults from '../../components/OUTPUTS/StructuralResults.vue';
 import { useApi } from '../../composables/useApi';
-const { get, delete: del } = useApi()
+import { buildRepairedColumnPayload, canAutoRepairColumn } from '../../composables/columnRepair';
+const { get, post, delete: del } = useApi()
 import RCCCalculation from '../../components/OUTPUTS/RCCCalculation.vue';
 import BottomBar from '../../components/Dashboard/BottomBar.vue';
 import { useRoute } from 'vue-router';
@@ -173,6 +174,38 @@ function handleSubTabSelect(value: string) {
   selectedSubTab.value = value;
 }
 
+// Records saved before the cm/cubic-metre fix still hold corrupted millimetre values, so the
+// area/volume the server derived from them stay wrong. Re-save those rows once with the
+// repaired dimensions. repairedColumnIds stops a loop when an endpoint ignores the update.
+const repairedColumnIds = new Set<number>();
+
+const repairLegacyColumns = async (columns: ColumnItem[]): Promise<boolean> => {
+  const targets = (Array.isArray(columns) ? columns : []).filter(column =>
+    column && !repairedColumnIds.has(column.id) && canAutoRepairColumn(column)
+  );
+  if (!targets.length) return false;
+
+  let repaired = 0;
+  for (const column of targets) {
+    repairedColumnIds.add(column.id);
+    try {
+      await post(
+        `/api/column/update/${column.id}`,
+        buildRepairedColumnPayload(column, projectId.value),
+        { suppressErrorToast: true }
+      );
+      repaired++;
+    } catch (error) {
+      console.error(`Failed to recalculate column #${column.id}`, error);
+    }
+  }
+
+  if (repaired > 0) {
+    showToast('success', `${repaired} column${repaired === 1 ? '' : 's'} ${repaired === 1 ? 'was' : 'were'} saved with the old unit bug and recalculated.`, 5000, 'right-bottom');
+  }
+  return repaired > 0;
+};
+
 // Fetch latest column data (for initial load)
 const fetchLatestColumnData = async () => {
   try {
@@ -180,6 +213,12 @@ const fetchLatestColumnData = async () => {
     const response = await get(`/api/column/latest?projectId=${projectId.value}`);
     const columns = toColumnList(response);
     getResponse.value = columns;
+
+    // Repair legacy rows first, then reload so the corrected area/volume are shown.
+    if (await repairLegacyColumns(columns)) {
+      await fetchLatestColumnData();
+      return;
+    }
 
     // Set initial tab values based on response data
     if (columns.length > 0) {
@@ -219,7 +258,9 @@ const fetchLatestColumnData = async () => {
 const fetchColumnDataByTab = async () => {
   try {
     const response = await get(`/api/column/list/${selectedMainTab.value}/${selectedSubTab.value}?projectId=${projectId.value}`);
-    getResponse.value = toColumnList(response);
+    const columns = toColumnList(response);
+    getResponse.value = columns;
+    if (await repairLegacyColumns(columns)) await fetchColumnDataByTab();
   } catch (error: any) {
     const errorMessage = error.response?.message || error.message || 'Failed to fetch column data';
     showToast('error', errorMessage, 5000, 'right-bottom');
