@@ -381,3 +381,33 @@ test('rows saved with the old cm bug show the repaired measurement, not "25 m³"
     host.render(null, host.root)
   }
 })
+
+test('footing totals add the horizontal and vertical weights the table shows', async () => {
+  const component = await loadComponent()
+  const columns = [
+    {
+      id: 7, name: 'footing(R)-12 in-5 in', type: 'Rectangle', quantity: 4, height: 304.8,
+      width: 1066.8, length: 1066.8, diameter: 0, area: 1138062.24, volume: 346641570,
+      // Real footing rows have no single `weight`, only the two parts - the totals used to
+      // read `weight` and stayed at 0 while the table printed 23.36 and 1.15.
+      reinforcements: [
+        {
+          horizontal_diameter: 16, horizontal_bar: 10.799999999999999, horizontal_weight: 23.36,
+          vertical_bar: 2.4, vertical_weight: 1.15, support: false
+        }
+      ],
+      stirrups: [{ diameter: '10', deduction: '304.8', weight: '7.5', total_ring: '12', height: '0' }]
+    }
+  ]
+  const host = createHost()
+  try {
+    host.render(h(component, { columns, kind: 'footing', type: 'exterior/footing', totalVolume: 346641570 }), host.root)
+    await nextTick()
+    const rendered = text(host.root)
+    assert.match(rendered, /10\.80 pcs/)
+    assert.match(rendered, /23\.36/)
+    assert.match(rendered, /1\.15/)
+    assert.match(rendered, /Total reinforcement weight\s+24\.51\s+Kg/)
+    assert.match(rendered, /Total stirrup weight\s+7\.50\s+Kg/)
+  } finally { host.render(null, host.root) }
+})
