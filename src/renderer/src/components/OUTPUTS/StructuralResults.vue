@@ -86,7 +86,7 @@
                 <thead v-else><tr><th scope="col">Diameter</th><th scope="col">Quantity</th><th scope="col">Weight (KG)</th><th scope="col">Support</th></tr></thead>
                 <tbody><tr v-for="(item, index) in column.reinforcements" :key="index">
                   <template v-if="kind === 'footing'">
-                    <td>{{ item.horizontal_diameter }} mm</td><td>{{ item.horizontal_bar ?? 0 }} pcs</td><td>{{ formatNumber(item.horizontal_weight ?? 0) }}</td><td>{{ formatNumber(item.vertical_bar ?? 0) }} pcs</td><td>{{ formatNumber(item.vertical_weight ?? 0) }}</td><td>{{ item.support ? 'Yes' : '—' }}</td>
+                    <td>{{ item.horizontal_diameter }} mm</td><td>{{ formatNumber(item.horizontal_bar ?? 0) }} pcs</td><td>{{ formatNumber(item.horizontal_weight ?? 0) }}</td><td>{{ formatNumber(item.vertical_bar ?? 0) }} pcs</td><td>{{ formatNumber(item.vertical_weight ?? 0) }}</td><td>{{ item.support ? 'Yes' : '—' }}</td>
                   </template>
                   <template v-else>
                     <td>{{ item.rod_diameter }} mm</td><td>{{ formatNumber(item.rod_qty) }}</td><td>{{ formatNumber(item.weight ?? 0) }}</td><td>{{ item.support ? 'Yes' : '—' }}</td>
@@ -131,7 +131,7 @@
         <div class="weight-total"><span>Total reinforcement weight</span><strong>{{ formatNumber(combinedWeight) }} kg</strong></div>
       </section>
       <div v-else class="weight-summary" aria-label="Overall weights for the current selection">
-        <div><span>Total reinforcement weight</span><strong>{{ formatNumber(totalReinforcementWeight) }}</strong></div>
+        <div><span>Total reinforcement weight</span><strong>{{ formatNumber(totalReinforcementWeight) }} <small>Kg</small></strong></div>
         <div><span>Total stirrup weight</span><strong>{{ formatNumber(totalStirrupWeight) }} <small>Kg</small></strong></div>
       </div>
     </section>
@@ -170,8 +170,17 @@ const unitStore = useUnitStore()
 const itemLabel = computed(() => ({ column: 'Column', pile: 'Pile', footing: 'Footing', beam: 'Beam', wall: 'Lift share wall' })[props.kind])
 const hasShape = computed(() => ['column', 'pile', 'footing'].includes(props.kind))
 const hasDimensions = computed(() => !hasShape.value || props.columns.some(column => column.type === 'Rectangle' && column.width !== undefined && column.width >= 1))
+// Footing rows come back with their weight split into a horizontal and a vertical part, the
+// other kinds with a single `weight`. Summing only `weight` left the footing totals at 0 even
+// though every row in the table showed its weight.
+const reinforcementWeight = (item: ResultReinforcement): number => {
+  const horizontal = Number(item.horizontal_weight) || 0
+  const vertical = Number(item.vertical_weight) || 0
+  if (horizontal || vertical) return horizontal + vertical
+  return Number(item.weight) || 0
+}
 const totalReinforcementWeight = computed(() => props.columns.reduce((total, column) =>
-  total + (column.reinforcements || []).reduce((sum, item) => sum + (item.weight || 0), 0), 0))
+  total + (column.reinforcements || []).reduce((sum, item) => sum + reinforcementWeight(item), 0), 0))
 const totalStirrupWeight = computed(() => props.columns.reduce((total, column) =>
   total + (column.stirrups || []).reduce((sum, item) => sum + (Number(item.weight) || 0), 0), 0))
 // The API's existing weight values are used as-is, matching the previous subtotals.
@@ -185,7 +194,8 @@ const weightByDiameter = computed(() => {
     totals.set(key, (totals.get(key) ?? 0) + (Number.isFinite(numericWeight) ? numericWeight : 0))
   }
   for (const column of props.columns) {
-    for (const reinforcement of column.reinforcements || []) add(reinforcement.rod_diameter, reinforcement.weight)
+    for (const reinforcement of column.reinforcements || [])
+      add(reinforcement.rod_diameter ?? reinforcement.horizontal_diameter, reinforcementWeight(reinforcement))
     for (const stirrup of column.stirrups || []) add(stirrup.diameter, stirrup.weight)
   }
   return [...totals].map(([diameter, weight]) => ({ diameter, weight }))
