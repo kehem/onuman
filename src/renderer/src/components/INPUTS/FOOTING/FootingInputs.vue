@@ -10,7 +10,8 @@ import Tooltip from '../../../components/Initializers/ToolTip.vue';
 import { useToast } from '../../../composables/Toast';
 import { useImageUploader } from '../../../composables/useImageUploader';
 import { useApi } from '../../../composables/useApi';
-const { get, post, stripMm } = useApi()
+import { toMillimetres } from '../../../composables/useUnitConverter';
+const { get, post } = useApi()
 
 // IMAGE UPLOADER COMPOSABLE
 const {
@@ -357,19 +358,19 @@ const getFormDataJson = () => ({
 
     name: footingName.value.trim(),
     quantity: parseFloat(footingQty.value.trim()) || 0,
-    height: parseFloat(stripMm(footingHeight.value)) || 0,
+    height: toMillimetres(footingHeight.value),
     height_original: basicOriginalValues.value.footingHeight || '',
-    width: footingShape.value === 'Rectangle' || footingShape.value === 'Trapezoid' ? parseFloat(stripMm(footingWidth.value)) || 0 : 0,
-    length: footingShape.value === 'Rectangle' ? parseFloat(stripMm(footingLength.value)) || 0 : 0,
+    width: footingShape.value === 'Rectangle' || footingShape.value === 'Trapezoid' ? toMillimetres(footingWidth.value) : 0,
+    length: footingShape.value === 'Rectangle' ? toMillimetres(footingLength.value) : 0,
     width_original: basicOriginalValues.value.footingWidth || '',
     length_original: basicOriginalValues.value.footingLength || '',
-    diameter: parseFloat(stripMm(footingRadius.value)) || 0,
+    diameter: toMillimetres(footingRadius.value),
     diameter_original: basicOriginalValues.value.footingRadius || '',
-    footing_base: parseFloat(stripMm(footingBase.value)) || 0,
+    footing_base: toMillimetres(footingBase.value),
     footing_base_original: basicOriginalValues.value.footingBaseTop || '',
     reinforcements: reinforcements.value.map(r => ({
-        horizontal: parseFloat(stripMm(r.horizontal)) || 0,
-        vertical: parseFloat(stripMm(r.vertical)) || 0,
+        horizontal: toMillimetres(r.horizontal),
+        vertical: toMillimetres(r.vertical),
         horizontal_original: r.horizontal_original,
         vertical_original: r.vertical_original,
         horizontal_diameter: r.horizontal_diameter,
@@ -379,23 +380,23 @@ const getFormDataJson = () => ({
 
     stirrups: stirrupAction.value ? [
         {
-            deduction: parseFloat(stripMm(spacing.value)) || 0,
-            diameter: parseFloat(stripMm(rodDiameter.value)) || 0,
+            deduction: toMillimetres(spacing.value),
+            diameter: toMillimetres(rodDiameter.value),
             height: 0,
             deduction_original: spacing_original.value || '',
             diameter_original: rodDiameter_original.value || ''
         },
         {
-            deduction: parseFloat(stripMm(midSpacing.value)) || 0,
-            diameter: parseFloat(stripMm(midRodDiameter.value)) || 0,
+            deduction: toMillimetres(midSpacing.value),
+            diameter: toMillimetres(midRodDiameter.value),
             height: 0,
             deduction_original: midSpacing_original.value || '',
             diameter_original: midRodDiameter_original.value || ''
         },
         ...stirrups.value.map(s => ({
-            deduction: parseFloat(stripMm(s.deduction)) || 0,
-            diameter: parseFloat(stripMm(s.diameter)) || 0,
-            height: parseFloat(stripMm(s.length ?? '')) || 0,
+            deduction: toMillimetres(s.deduction),
+            diameter: toMillimetres(s.diameter),
+            height: toMillimetres(s.length ?? ''),
             deduction_original: s.deduction_original || '',
             diameter_original: s.diameter_original || '',
             length_original: s.length_original || '',
