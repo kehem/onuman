@@ -45,7 +45,8 @@ import { useToast } from '../../composables/Toast';
 import CurrentPath from '../../components/Dashboard/CurrentPath.vue';
 import FootingInputs from '../../components/INPUTS/FOOTING/FootingInputs.vue';
 import { useApi } from '../../composables/useApi';
-const { get, delete: del } = useApi()
+import { buildRepairedFootingPayload, canAutoRepairFooting } from '../../composables/footingRepair';
+const { get, post, delete: del } = useApi()
 import RCCCalculation from '../../components/OUTPUTS/RCCCalculation.vue';
 import BottomBar from '../../components/Dashboard/BottomBar.vue';
 import { useSimpleColumnResize } from '../../composables/useColumnResize';
@@ -110,12 +111,51 @@ const totalVolume = computed(() => {
 /* ------------------------------------------
  * FETCH FOOTING DATA FROM API
  * ------------------------------------------ */
+// Rows saved while the dimension boxes held text like "3 ft 6 in" were posted as 3 mm, so the
+// area/volume the server derived from them are wrong. Re-save those rows once with the values
+// their original text describes. repairedFootingIds stops a loop when the endpoint ignores the
+// update.
+const repairedFootingIds = new Set<number>();
+
+const repairLegacyFootings = async (footings: FootingItem[]): Promise<boolean> => {
+  const targets = (Array.isArray(footings) ? footings : []).filter(footing =>
+    footing && !repairedFootingIds.has(footing.id) && canAutoRepairFooting(footing)
+  );
+  if (!targets.length) return false;
+
+  let repaired = 0;
+  for (const footing of targets) {
+    repairedFootingIds.add(footing.id);
+    try {
+      await post(
+        `/api/footing/update/${footing.id}`,
+        buildRepairedFootingPayload(footing, projectId.value),
+        { suppressErrorToast: true }
+      );
+      repaired++;
+    } catch (error) {
+      console.error(`Failed to recalculate footing #${footing.id}`, error);
+    }
+  }
+
+  if (repaired > 0) {
+    showToast('success', `${repaired} footing${repaired === 1 ? '' : 's'} ${repaired === 1 ? 'was' : 'were'} saved with an old unit bug and recalculated.`, 5000, 'right-bottom');
+  }
+  return repaired > 0;
+};
+
 const fetchFootingData = async () => {
   try {
 
 
     const response = await get(`/api/footing/list?projectId=${projectId.value}`);
     getResponse.value = response;
+
+    // Repair legacy rows first, then reload so the corrected area/volume are shown.
+    if (await repairLegacyFootings(response)) {
+      await fetchFootingData();
+      return;
+    }
   } catch (error: any) {
     const errorMessage = error.response?.message || error.message || 'Failed to fetch footing data';
     showToast('error', errorMessage, 5000, 'right-bottom');

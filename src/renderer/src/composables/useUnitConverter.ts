@@ -1,5 +1,6 @@
 // composables/useUnitConverter.ts
 import { ref } from 'vue'
+import { useUnitStore } from '../stores/unitStore'
 
 /**
  * Unit tokens are grouped by dimension so the same letters can never mean two
@@ -221,4 +222,37 @@ export function useUnitConverter() {
   }
 
   return { convertToMm, originalInputs }
+}
+
+/**
+ * Read the text shown in an input box ("3 ft 6 in", "1066.8 mm", "12") as a number in the
+ * base unit (mm / mm² / mm³). Forms keep the text the user typed in the box so the panel can
+ * show it again, but `parseFloat` on that text silently reads "3 ft 6 in" as 3 mm - which is
+ * how a footing saved as 3 ft 6 in ended up with an area of 9 mm². Anything sent to the
+ * server must go through here so the units in the box are always interpreted.
+ */
+export const toMillimetres = (
+  input: string | number | null | undefined,
+  name = 'value',
+  defaultUnit: string = unitStoreUnit()
+): number => {
+  const text = input === null || input === undefined ? '' : String(input).trim()
+  if (!text) return 0
+
+  const { result } = useUnitConverter().convertToMm(text, name, defaultUnit)
+  if (result === null) return 0
+
+  const value = parseFloat(result)
+  return Number.isFinite(value) ? value : 0
+}
+
+// The panel's unit switcher decides what a bare number means ("12" = 12 ft when ft is
+// selected). Outside an app (tests without pinia) millimetres is the same default the
+// converter component uses.
+const unitStoreUnit = (): string => {
+  try {
+    return useUnitStore().targetUnit || 'mm'
+  } catch {
+    return 'mm'
+  }
 }
